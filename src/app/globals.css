@@ -77,6 +77,7 @@
 
 /* Mapa */
 .leaflet-container { font-family: inherit !important; background: #f3f0f1 !important; }
+.leaflet-tile-pane { filter: saturate(.55) sepia(.12) brightness(1.03); }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

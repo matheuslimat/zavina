@@ -33,8 +33,8 @@ const jsonLd = {
       },
       geo: {
         '@type': 'GeoCoordinates',
-        latitude: -6.3445,
-        longitude: -37.7385,
+        latitude: -6.3511874,
+        longitude: -37.7473436,
       },
       sameAs: ['https://www.instagram.com/zavina_brand/'],
       openingHoursSpecification: [
