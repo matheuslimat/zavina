@@ -49,7 +49,7 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
             <div className="flex flex-col p-6 sm:p-9">
               <h2 id="peca-nome" className="titulo titulo-md pr-12">{product.name}</h2>
               <p className="mt-3 text-vinho/75">{product.description}</p>
-              <p className="mt-5 text-xl font-semibold">{formatPrice(product.price)}</p>
+              <p className="mt-5 text-2xl font-medium">{formatPrice(product.price)}</p>
               {product.shots.length > 1 && (
                 <div className="mt-7 flex flex-wrap gap-3" role="group" aria-label="Fotos da peça">
                   {product.shots.map((s, i) => (

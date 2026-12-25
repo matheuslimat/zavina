@@ -1,27 +1,27 @@
 'use client'
 
-import { MapContainer, Marker, TileLayer } from 'react-leaflet'
+import { MapContainer, Polygon, TileLayer, Tooltip } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
-// Meio da Rua Cantidiano de Andrade, segundo o OpenStreetMap. Ajuste aqui para a porta exata.
-const POSITION: [number, number] = [-6.3511874, -37.7473436]
-const PIN = L.divIcon({
-  className: '',
-  html: '<div style="width:28px;height:28px;border-radius:50%;background:#400000;border:7px solid #E0A35C;box-shadow:0 4px 18px rgb(42 0 0/.4)"></div>',
-  iconSize: [28, 28],
-  iconAnchor: [14, 14],
-})
+/** Limite do bairro Alto Branco, em Campina Grande (OpenStreetMap). */
+const ALTO_BRANCO: [number, number][] = [
+  [-7.2042, -35.8881], [-7.2075, -35.887], [-7.2086, -35.8871], [-7.2085, -35.8866], [-7.2081, -35.8868],
+  [-7.208, -35.8859], [-7.2105, -35.8762], [-7.2045, -35.8746], [-7.2012, -35.8768], [-7.199, -35.8771],
+  [-7.1982, -35.8779], [-7.1985, -35.8786], [-7.198, -35.8794], [-7.1978, -35.8837], [-7.2002, -35.8876], [-7.2021, -35.8867],
+]
 
 export default function ZavinaMap() {
   return (
-    <MapContainer center={POSITION} zoom={16} scrollWheelZoom={false} dragging={!L.Browser.mobile} style={{ width: '100%', height: '100%' }}>
+    <MapContainer bounds={ALTO_BRANCO} boundsOptions={{ padding: [28, 28] }} scrollWheelZoom={false} dragging={!L.Browser.mobile} style={{ width: '100%', height: '100%' }}>
       <TileLayer
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         maxZoom={19}
       />
-      <Marker position={POSITION} icon={PIN} alt="Zavina" />
+      <Polygon positions={ALTO_BRANCO} pathOptions={{ color: '#400000', weight: 2.5, dashArray: '2 7', lineCap: 'round', fillColor: '#E0A35C', fillOpacity: 0.28 }}>
+        <Tooltip permanent direction="center" className="bairro">Alto Branco</Tooltip>
+      </Polygon>
     </MapContainer>
   )
 }

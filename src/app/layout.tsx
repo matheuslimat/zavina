@@ -5,16 +5,16 @@ import { SITE_URL } from '@/lib/site'
 import './globals.css'
 
 const sans = localFont({
-  src: '../fonts/mona-sans.woff2',
-  weight: '200 900',
-  declarations: [{ prop: 'font-stretch', value: '75% 125%' }],
+  src: [
+    { path: '../fonts/alegreya-sans-400.woff2', weight: '400' },
+    { path: '../fonts/alegreya-sans-500.woff2', weight: '500' },
+    { path: '../fonts/alegreya-sans-700.woff2', weight: '700' },
+  ],
   variable: '--font-sans',
   display: 'swap',
 })
+// A mesma letra da plaquinha e da etiqueta das peças
 const marca = localFont({ src: '../fonts/marcellus.woff2', weight: '400', variable: '--font-marca', display: 'swap' })
-
-
-
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -25,11 +25,11 @@ export const metadata: Metadata = {
   },
 
   description:
-    'Croppeds, saias e bolsas em crochê feitos à mão em Catolé do Rocha, na Paraíba, além de sandálias e tamancos. Encomendas sob medida e envio para todo o Brasil.',
+    'Croppeds, saias e bolsas em crochê feitos à mão em Campina Grande, na Paraíba, além de sandálias e tamancos. Encomendas sob medida e envio para todo o Brasil.',
 
   keywords: [
     'crochê artesanal', 'cropped de crochê', 'saia de crochê', 'bolsa de crochê', 'moda crochê',
-    'macramê', 'crochê sob medida', 'crochê Paraíba', 'Catolé do Rocha', 'zavina brand',
+    'macramê', 'crochê sob medida', 'crochê Paraíba', 'crochê Campina Grande', 'zavina brand',
   ],
 
   authors: [{ name: 'Zavina Brand', url: SITE_URL }],
@@ -42,7 +42,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Zavina: crochê feito à mão, bolsas e calçados',
     description:
-    'Croppeds, saias e bolsas em crochê feitos à mão em Catolé do Rocha, na Paraíba, além de sandálias e tamancos. Encomendas sob medida e envio para todo o Brasil.',
+    'Croppeds, saias e bolsas em crochê feitos à mão em Campina Grande, na Paraíba, além de sandálias e tamancos. Encomendas sob medida e envio para todo o Brasil.',
     url: SITE_URL,
     siteName: 'Zavina Brand',
     locale: 'pt_BR',
@@ -61,7 +61,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'Zavina: crochê feito à mão, bolsas e calçados',
     description:
-    'Croppeds, saias e bolsas em crochê feitos à mão em Catolé do Rocha, na Paraíba, além de sandálias e tamancos. Encomendas sob medida e envio para todo o Brasil.',
+    'Croppeds, saias e bolsas em crochê feitos à mão em Campina Grande, na Paraíba, além de sandálias e tamancos. Encomendas sob medida e envio para todo o Brasil.',
     images: ['/images/og.jpg'],
   },
 

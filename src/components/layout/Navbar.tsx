@@ -8,6 +8,7 @@ import { waLink } from '@/lib/site'
 
 const LINKS = [
   ['Cropped Lua', '#lua'],
+  ['Franjas', '#franjas'],
   ['Bolsas', '#bolsas'],
   ['Sob medida', '#sob-medida'],
   ['Calçados', '#calcados'],
@@ -56,13 +57,13 @@ export default function Navbar() {
             <Monogram className={`w-7 transition-colors duration-500 ${onDark ? 'text-ouro' : ''}`} weight={0.075} />
             ZAVINA
           </a>
-          <nav aria-label="Principal" className="hidden gap-7 text-[.95rem] lg:flex">
+          <nav aria-label="Principal" className="hidden gap-6 text-[1.08rem] lg:flex">
             {LINKS.map(([label, href]) => (
               <a key={href} href={href} className="py-2 opacity-85 transition-opacity hover:opacity-100">{label}</a>
             ))}
           </nav>
           <div className="flex items-center gap-1">
-            <a href={waLink()} target="_blank" rel="noopener noreferrer" className={`inline-flex min-h-9 items-center rounded-full px-4 text-[.95rem] font-medium transition-colors duration-500 ${onDark ? 'bg-ouro text-vinho-fundo' : 'bg-vinho text-white'}`}>
+            <a href={waLink()} target="_blank" rel="noopener noreferrer" className={`inline-flex min-h-9 items-center rounded-full px-4 text-[1.08rem] font-medium transition-colors duration-500 ${onDark ? 'bg-ouro text-vinho-fundo' : 'bg-vinho text-white'}`}>
               WhatsApp
             </a>
             <button ref={toggle} type="button" aria-expanded={menu} aria-controls="menu" aria-label={menu ? 'Fechar menu' : 'Abrir menu'} onClick={() => setMenu(!menu)} className="-mr-2.5 grid size-11 place-items-center lg:hidden">

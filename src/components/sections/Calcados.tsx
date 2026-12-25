@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { motion, useScroll, useTransform } from 'framer-motion'
+import Bico from '@/components/ui/Bico'
 import Photo from '@/components/ui/Photo'
 import { useProduct } from '@/components/ui/ProductDialog'
 import { useMedia } from '@/lib/hooks'
 import { byId } from '@/lib/products'
 
-const LINE = ['sandalia-lumiere', 'scarpin-lauren', 'papete-lara', 'sandalia-isis', 'tamanco-serena', 'tamanco-suzana'].map(byId)
+const LINE = ['sandalia-lumiere', 'scarpin-lauren', 'papete-lara', 'sandalia-isis', 'tamanco-serena', 'tamanco-louise', 'rasteira-larissa'].map(byId)
 
 export default function Calcados() {
   const root = useRef<HTMLElement>(null)
@@ -30,11 +31,12 @@ export default function Calcados() {
   const x = useTransform(scrollYProgress, (v) => -v * extra)
 
   return (
-    <section id="calcados" ref={root} aria-labelledby="calcados-titulo" className="bg-nevoa" style={pinned ? { height: `calc(100vh + ${extra}px)` } : undefined}>
+    <section id="calcados" ref={root} aria-labelledby="calcados-titulo" className="relative bg-nevoa" style={pinned ? { height: `calc(100vh + ${extra}px)` } : undefined}>
+      <Bico className="text-nevoa" />
       <div className={pinned ? 'sticky top-0 flex h-screen flex-col justify-center overflow-hidden pt-12' : 'py-24'}>
         <div className="miolo">
-          <h2 id="calcados-titulo" className="titulo titulo-lg">Dos pés à cabeça.</h2>
-          <p className="texto mt-3 max-w-[40ch] text-vinho/75">Sandálias, tamancos e scarpins para fechar o look.</p>
+          <h2 id="calcados-titulo" className="titulo titulo-lg">Calçados</h2>
+          <p className="texto mt-3 max-w-[40ch] text-vinho/75">Sandálias, tamancos e scarpins para completar o look.</p>
         </div>
         <div className={pinned ? '' : 'sem-barra snap-x snap-mandatory overflow-x-auto'}>
           <motion.div
@@ -50,7 +52,7 @@ export default function Calcados() {
                     <Photo id={p.shots[1].photo} alt="" cover sizes="(max-width: 1023px) 78vw, 432px" className="opacity-0 transition-opacity duration-500 group-hover:opacity-100 group-focus-visible:opacity-100" />
                   )}
                 </span>
-                <span className="mt-4 block text-xl font-semibold tracking-tight">{p.name}</span>
+                <span className="mt-4 block text-[1.4rem] font-medium">{p.name}</span>
                 <span className="block text-vinho/70">{p.shots.map((s) => s.label).join(' ou ').toLowerCase()}</span>
               </button>
             ))}

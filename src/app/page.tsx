@@ -1,11 +1,12 @@
 import Navbar from '@/components/layout/Navbar'
 import Footer from '@/components/layout/Footer'
-import Hero from '@/components/sections/Hero'
-import Lua from '@/components/sections/Lua'
+import Abertura from '@/components/sections/Abertura'
+import Franjas from '@/components/sections/Franjas'
 import Destaques from '@/components/sections/Destaques'
 import SobMedida from '@/components/sections/SobMedida'
 import Calcados from '@/components/sections/Calcados'
 import Catalogo from '@/components/sections/Catalogo'
+import Fundadora from '@/components/sections/Fundadora'
 import Contato from '@/components/sections/Contato'
 import { ProductProvider } from '@/components/ui/ProductDialog'
 import { SITE_URL } from '@/lib/site'
@@ -25,16 +26,14 @@ const jsonLd = {
       logo: `${SITE_URL}/icon.svg`,
       address: {
         '@type': 'PostalAddress',
-        streetAddress: 'Rua Cantidiano de Andrade, 790',
-        addressLocality: 'Catolé do Rocha',
+        addressLocality: 'Campina Grande',
         addressRegion: 'PB',
-        postalCode: '58884-000',
         addressCountry: 'BR',
       },
       geo: {
         '@type': 'GeoCoordinates',
-        latitude: -6.3511874,
-        longitude: -37.7473436,
+        latitude: -7.2041,
+        longitude: -35.8815,
       },
       sameAs: ['https://www.instagram.com/zavina_brand/'],
       openingHoursSpecification: [
@@ -80,12 +79,13 @@ export default function Home() {
       <div id="topo" />
       <Navbar />
       <main>
-        <Hero />
-        <Lua />
+        <Abertura />
+        <Franjas />
         <Destaques />
         <SobMedida />
         <Calcados />
         <Catalogo />
+        <Fundadora />
         <Contato />
       </main>
       <Footer />

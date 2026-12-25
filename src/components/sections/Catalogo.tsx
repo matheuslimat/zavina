@@ -18,7 +18,7 @@ export default function Catalogo() {
     <section id="catalogo" aria-labelledby="catalogo-titulo" className="bg-white py-24 sm:py-36">
       <div className="miolo">
         <div className="flex flex-col gap-8">
-          <h2 id="catalogo-titulo" className="titulo titulo-xl">Todas as peças.</h2>
+          <h2 id="catalogo-titulo" className="titulo titulo-xl">Todas as peças</h2>
           <LayoutGroup id="filtros">
             <div className="sem-barra -mx-5 overflow-x-auto px-5 sm:mx-0 sm:px-0">
               <div className="flex w-max rounded-full bg-nevoa p-1" role="group" aria-label="Filtrar por categoria">
@@ -44,8 +44,8 @@ export default function Catalogo() {
                   <span className="relative block aspect-[4/5] overflow-hidden rounded-2xl bg-nevoa">
                     <Photo id={p.shots[0].photo} alt="" cover sizes="(max-width: 1023px) 50vw, 295px" className="transition-transform duration-1000 ease-fio group-hover:scale-[1.04]" />
                   </span>
-                  <span className="mt-3 block font-semibold leading-snug tracking-tight">{p.name}</span>
-                  <span className="mt-0.5 block text-[.95rem] text-vinho/70">{formatPrice(p.price)}</span>
+                  <span className="mt-3 block text-[1.2rem] font-medium leading-snug">{p.name}</span>
+                  <span className="mt-0.5 block text-[1.05rem] text-vinho/70">{formatPrice(p.price)}</span>
                 </button>
               </motion.li>
             ))}
