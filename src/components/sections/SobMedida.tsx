@@ -29,7 +29,7 @@ export default function SobMedida() {
   const root = useRef<HTMLElement>(null)
   const { seen } = useInView(root, '600px')
   const [yarn, setYarn] = useState(YARNS[0])
-  const [charm, setCharm] = useState(CHARMS[2])
+  const [charm, setCharm] = useState(CHARMS[0])
 
   const message = `Olá! Quero encomendar um top de franjas sob medida no tom ${yarn.name.toLowerCase()}, ${charm.text}. Como funciona?`
 

@@ -382,6 +382,11 @@ export class Motor {
     return [(u * this.cv.width - this.view.x) / this.view.s, (v * this.cv.height - this.view.y) / this.view.s]
   }
 
+  /** De pixels da peça para a tela (0 a 1). */
+  toScreen(x: number, y: number): [number, number] {
+    return [(x * this.view.s + this.view.x) / this.cv.width, (y * this.view.s + this.view.y) / this.cv.height]
+  }
+
   dye(f: Fio) {
     if (f === this.to) return
     this.from = this.to
