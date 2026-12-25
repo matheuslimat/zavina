@@ -2,8 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { useRef, useState } from 'react'
-import type { CharmMode } from '@/lib/threadState'
-import type { Fio } from '@/components/manequim/motor'
+import type { Fio, Forma } from '@/components/manequim/motor'
 import Bico from '@/components/ui/Bico'
 import { useInView } from '@/lib/hooks'
 import { waLink } from '@/lib/site'
@@ -19,19 +18,18 @@ const YARNS: { name: string; hex: string; fio: Fio }[] = [
   { name: 'Azul', hex: '#28348F', fio: { rgb: [0.022, 0.034, 0.18], g: 1.5, s: 0.02, t: 0.4 } },
   { name: 'Café', hex: '#4A2A20', fio: { rgb: [0.098, 0.029, 0.0085], g: 1.5, s: 0.022, t: 0.5 } },
 ]
-const CHARMS: { mode: CharmMode; name: string; text: string }[] = [
-  { mode: 'none', name: 'Só o fio', text: 'sem aplicações' },
-  { mode: 'pearls', name: 'Pérolas', text: 'com pérolas' },
-  { mode: 'full', name: 'Pérolas e medalhas', text: 'com pérolas e medalhas douradas' },
+const FORMAS: { forma: Forma; name: string }[] = [
+  { forma: 'solta', name: 'Franja solta' },
+  { forma: 'dobrada', name: 'Franja dobrada' },
 ]
 
 export default function SobMedida() {
   const root = useRef<HTMLElement>(null)
   const { seen } = useInView(root, '600px')
   const [yarn, setYarn] = useState(YARNS[0])
-  const [charm, setCharm] = useState(CHARMS[0])
+  const [forma, setForma] = useState<Forma>('solta')
 
-  const message = `Olá! Quero encomendar um top de franjas sob medida no tom ${yarn.name.toLowerCase()}, ${charm.text}. Como funciona?`
+  const message = `Olá! Quero encomendar um top de franjas sob medida no tom ${yarn.name.toLowerCase()}. Como funciona?`
 
   return (
     <section
@@ -43,7 +41,7 @@ export default function SobMedida() {
     >
       <Bico className="text-vinho-fundo" />
       <div className="relative h-[72svh] overflow-hidden lg:absolute lg:inset-y-0 lg:left-[44%] lg:right-0 lg:h-auto">
-        {seen && <Manequim host={root} fio={yarn.fio} mode={charm.mode} />}
+        {seen && <Manequim host={root} fio={yarn.fio} forma={forma} />}
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,#2A0000,transparent_16%)] lg:bg-[linear-gradient(to_right,#2A0000,transparent_30%)]" aria-hidden="true" />
       </div>
 
@@ -73,13 +71,13 @@ export default function SobMedida() {
             </div>
           </fieldset>
           <fieldset>
-            <legend className="mb-3 text-white/85">Acabamento</legend>
+            <legend className="mb-3 text-white/85">Duas formas de usar</legend>
             <div className="flex flex-wrap gap-2">
-              {CHARMS.map((c) => (
-                <label key={c.mode} className="cursor-pointer">
-                  <input type="radio" name="acabamento" className="peer sr-only" checked={charm === c} onChange={() => setCharm(c)} />
+              {FORMAS.map((f) => (
+                <label key={f.forma} className="cursor-pointer">
+                  <input type="radio" name="forma" className="peer sr-only" checked={forma === f.forma} onChange={() => setForma(f.forma)} />
                   <span className="flex min-h-11 items-center rounded-full border border-white/30 px-4 transition-colors duration-300 peer-checked:border-white peer-checked:bg-white peer-checked:text-vinho peer-focus-visible:ring-4 peer-focus-visible:ring-ouro">
-                    {c.name}
+                    {f.name}
                   </span>
                 </label>
               ))}

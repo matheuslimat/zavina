@@ -2,9 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useInView, useReduced } from '@/lib/hooks'
-import type { CharmMode } from '@/lib/threadState'
 import MaoGuia from './MaoGuia'
-import { FOCO, Motor, type Fio } from './motor'
+import { FOCO, Motor, type Fio, type Forma } from './motor'
 
 /** Gesto da mão-guia, em pixels da peça e segundos. */
 const CENTRO = 450, ALTURA = 1180, GESTO = 4.6
@@ -12,20 +11,20 @@ const CENTRO = 450, ALTURA = 1180, GESTO = 4.6
 interface Props {
   host: React.RefObject<HTMLElement | null>
   fio: Fio
-  mode: CharmMode
+  forma: Forma
 }
 
 /**
  * Manequim com o Top Multiúso. A imagem é a foto real da peça: cada cordão da
  * franja usa os próprios pixels da foto, e só o movimento é calculado.
  */
-export default function Manequim({ host, fio, mode }: Props) {
+export default function Manequim({ host, fio, forma }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const cv = useRef<HTMLCanvasElement>(null)
   const guide = useRef<HTMLDivElement>(null)
   const motor = useRef<Motor | null>(null)
-  const latest = useRef({ fio, mode })
-  latest.current = { fio, mode }
+  const latest = useRef({ fio, forma })
+  latest.current = { fio, forma }
   const [ready, setReady] = useState(false)
   const reduced = useReduced()
   const { visible } = useInView(box, '60px')
@@ -33,7 +32,7 @@ export default function Manequim({ host, fio, mode }: Props) {
   awake.current = visible
 
   useEffect(() => { motor.current?.dye(fio) }, [fio])
-  useEffect(() => { if (motor.current) motor.current.mode = mode }, [mode])
+  useEffect(() => { motor.current?.vestir(forma).catch(() => {}) }, [forma])
 
   useEffect(() => {
     const canvas = cv.current!, area = box.current!, root = host.current!, mao = guide.current!
@@ -52,7 +51,7 @@ export default function Manequim({ host, fio, mode }: Props) {
       const u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height
       const [x, y] = m.toPiece(u, v)
       // entrar de fora não arrasta a franja de um lado ao outro
-      if (!target.on) { m.franja.hand.x = x; m.franja.hand.y = y }
+      if (!target.on) { m.hand.x = x; m.hand.y = y }
       target.x = x; target.y = y
       target.on = u >= 0 && u <= 1 && v >= 0 && v <= 1 ? 1 : 0
       // a mão-guia sai da frente; só some de vez depois que a pessoa mexe na franja
@@ -67,7 +66,7 @@ export default function Manequim({ host, fio, mode }: Props) {
     }
     const leave = () => { target.on = 0; own = false }
     let sy = scrollY
-    const scroll = () => { if (awake.current && !reduced) m.franja.blow(Math.min(0.05, Math.abs(scrollY - sy) / 5000)); sy = scrollY }
+    const scroll = () => { if (awake.current && !reduced) m.blow(Math.min(0.05, Math.abs(scrollY - sy) / 5000)); sy = scrollY }
 
     const show = (x: number, y: number, o: number, lado: string) => {
       const [u, v] = m.toScreen(x, y)
@@ -94,12 +93,12 @@ export default function Manequim({ host, fio, mode }: Props) {
         const p = demo / GESTO
         if (p >= 1) { demo = -1; wait = 1.8; target.on = 0 } else {
           const x = CENTRO - 285 * Math.cos(p * Math.PI * 2), y = ALTURA + 34 * Math.sin(p * Math.PI * 2)
-          if (!target.on) { m.franja.hand.x = x; m.franja.hand.y = y }
+          if (!target.on) { m.hand.x = x; m.hand.y = y }
           Object.assign(target, { x, y, on: p < 0.95 ? 1 : 0 })
           show(x, y, Math.min(1, p / 0.09, (1 - p) / 0.09), p < 0.5 ? 'd' : 'e')
         }
       }
-      const h = m.franja.hand, k = 1 - Math.exp(-dt * 18)
+      const h = m.hand, k = 1 - Math.exp(-dt * 18)
       h.x += (target.x - h.x) * k; h.y += (target.y - h.y) * k
       h.on += (target.on - h.on) * (1 - Math.exp(-dt * 9))
       m.draw(dt)
@@ -113,13 +112,13 @@ export default function Manequim({ host, fio, mode }: Props) {
     ;(async () => {
       try {
         m = new Motor(canvas, latest.current.fio)
-        m.mode = latest.current.mode
         m.still = reduced
         await m.load()
       } catch { return } // sem WebGL2 fica a foto
       if (!alive) { m.dispose(); return }
       motor.current = m
       m.dye(latest.current.fio)
+      m.vestir(latest.current.forma).catch(() => {})
       size()
       ro.observe(area)
       root.addEventListener('pointermove', move, { passive: true })
@@ -139,6 +138,8 @@ export default function Manequim({ host, fio, mode }: Props) {
         removeEventListener('scroll', scroll)
       }
       raf = requestAnimationFrame(loop)
+      // adianta a segunda forma, para a troca ser imediata
+      setTimeout(() => { if (alive) m.carregarDobra().catch(() => {}) }, 1500)
     })()
     return () => { alive = false; cancelAnimationFrame(raf); ro.disconnect(); off(); if (motor.current) { motor.current.dispose(); motor.current = null } }
   }, [host, reduced])
@@ -147,7 +148,8 @@ export default function Manequim({ host, fio, mode }: Props) {
     <div ref={box} className="absolute inset-0">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src="/images/manequim/espera.webp" alt="Manequim com o Top Multiúso em crochê, de franjas longas" loading="lazy" decoding="async"
+        src={forma === 'dobrada' ? '/images/manequim/espera-dobrada.webp' : '/images/manequim/espera.webp'}
+        alt={`Manequim com o Top Multiúso em crochê, com a franja ${forma}`} loading="lazy" decoding="async"
         className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: `${FOCO[0] * 100}% ${FOCO[1] * 100}%` }}
       />
       <canvas key={String(reduced)} ref={cv} aria-hidden="true" className={`absolute inset-0 h-full w-full transition-opacity duration-700 ${ready ? '' : 'opacity-0'}`} />

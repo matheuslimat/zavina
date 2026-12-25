@@ -1,9 +1,11 @@
-import { CORDOES as N, FRANJA_B64, NOS as K } from '@/lib/franja'
+import { NOS as K } from '@/lib/franja'
 
 /** 1000 px da foto são cerca de 55 cm: a gravidade segue essa escala. */
 const G = 17800
 const DT = 1 / 240
 const R = 62
+
+export interface Mao { x: number; y: number; on: number }
 
 /**
  * Cada cordão é uma corrente pendurada: a tensão em cada ponto é o peso do que
@@ -11,27 +13,31 @@ const R = 62
  * comprimento, que nunca muda.
  */
 export class Franja {
-  readonly rest = new Float32Array(N * K * 4) // x, y, meia largura
-  readonly pos = new Float32Array(N * K * 4) // x, y, separação dos vizinhos, inclinação
-  private x = new Float32Array(N * K)
-  private y = new Float32Array(N * K)
-  private u = new Float32Array(N * K) // deslocamento lateral
-  private v = new Float32Array(N * K)
-  private a = new Float32Array(N * K)
-  private seg = new Float32Array(N * K) // comprimento de cada trecho
-  private len = new Float32Array(N)
-  private side = new Int8Array(N)
-  private hold = new Float32Array(N)
-  private phase = new Float32Array(N)
+  readonly n: number
+  readonly rest: Float32Array // x, y, meia largura
+  readonly pos: Float32Array // x, y, separação dos vizinhos, inclinação
+  private x: Float32Array
+  private y: Float32Array
+  private u: Float32Array // deslocamento lateral
+  private v: Float32Array
+  private a: Float32Array
+  private seg: Float32Array // comprimento de cada trecho
+  private len: Float32Array
+  private side: Int8Array
+  private hold: Float32Array
+  private phase: Float32Array
   private acc = 0
   private t = 0
   private gust = 0
-  /** Mão da pessoa, em pixels da peça. */
-  hand = { x: 0, y: 0, on: 0 }
   still = false
 
-  constructor() {
-    const s = atob(FRANJA_B64)
+  constructor(dados: { n: number; b64: string }, /** Mão da pessoa, em pixels da peça. */ readonly hand: Mao) {
+    const N = this.n = dados.n
+    const nos = () => new Float32Array(N * K)
+    this.rest = new Float32Array(N * K * 4); this.pos = new Float32Array(N * K * 4)
+    this.x = nos(); this.y = nos(); this.u = nos(); this.v = nos(); this.a = nos(); this.seg = nos()
+    this.len = new Float32Array(N); this.side = new Int8Array(N); this.hold = new Float32Array(N); this.phase = new Float32Array(N)
+    const s = atob(dados.b64)
     const raw = new Uint8Array(s.length)
     for (let i = 0; i < s.length; i++) raw[i] = s.charCodeAt(i)
     const d = new Int16Array(raw.buffer)
@@ -72,7 +78,7 @@ export class Franja {
 
   private place() {
     const { x, y, u, rest, seg } = this
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < this.n; i++) {
       for (let k = 0; k < K; k++) {
         const q = i * K + k
         if (!k) { x[q] = rest[q * 4]; y[q] = rest[q * 4 + 1]; continue }
@@ -90,10 +96,10 @@ export class Franja {
     this.t += DT
     this.gust *= 0.994
     const breeze = this.still ? 0 : 80 + 1300 * this.gust
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < this.n; i++) {
       const b = i * K, h = this.len[i], c = G / h
       const wind = breeze * (Math.sin(this.t * 0.9 + rest[b * 4] * 0.0045) + 0.5 * Math.sin(this.t * 2.3 + this.phase[i]))
-      const l = i > 0 ? b - K : b, r = i < N - 1 ? b + K : b
+      const l = i > 0 ? b - K : b, r = i < this.n - 1 ? b + K : b
       for (let k = 1; k < K; k++) {
         const q = b + k, below = K - 1 - k
         const up = c * (below + 0.5) * (u[q - 1] - u[q]), vu = v[q - 1] - v[q]
@@ -104,7 +110,7 @@ export class Franja {
           - 1.5 * v[q] + wind
       }
     }
-    for (let q = 0; q < N * K; q++) { v[q] += a[q] * DT; u[q] += v[q] * DT }
+    for (let q = 0; q < this.n * K; q++) { v[q] += a[q] * DT; u[q] += v[q] * DT }
     this.place()
     if (hand.on > 0.01) { this.comb(); this.place() }
   }
@@ -112,7 +118,7 @@ export class Franja {
   /** A mão abre a franja; esticado demais, o cordão escorrega e volta balançando. */
   private comb() {
     const { x, y, hand } = this
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < this.n; i++) {
       const b = i * K
       if (this.hold[i] > 0) this.hold[i] -= DT
       const c = this.crossing(i, hand.y) ?? (y[b + K - 1] < hand.y && y[b + K - 1] > hand.y - R ? { x: x[b + K - 1], t: 1 } : null)
@@ -153,8 +159,8 @@ export class Franja {
 
   private publish() {
     const { x, y, rest, pos } = this
-    for (let i = 0; i < N; i++) {
-      const b = i * K, l = i > 0 ? b - K : b, r = i < N - 1 ? b + K : b
+    for (let i = 0; i < this.n; i++) {
+      const b = i * K, l = i > 0 ? b - K : b, r = i < this.n - 1 ? b + K : b
       for (let k = 0; k < K; k++) {
         const q = b + k, d = x[q] - rest[q * 4]
         pos[q * 4] = x[q]; pos[q * 4 + 1] = y[q]

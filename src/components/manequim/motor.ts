@@ -1,7 +1,8 @@
-import { BARRA, CORDOES as N, NOS as K, PAREDE, PECA } from '@/lib/franja'
-import type { CharmMode } from '@/lib/threadState'
-import { Enfeites, MAX } from './enfeites'
-import { Franja } from './franja-fisica'
+import { BARRA, NOS as K, PAREDE, PECA, SOLTA } from '@/lib/franja'
+import { Franja, type Mao } from './franja-fisica'
+
+/** Franja solta abaixo dos bojos, ou dobrada por cima deles. */
+export type Forma = 'solta' | 'dobrada'
 
 export interface Fio {
   /** Cor do fio sob o sol da foto, em luz linear. */
@@ -82,11 +83,12 @@ const CORDAO_V = /* glsl */ `#version 300 es
   in vec2 a;  // posição no cordão, lado
   in float i; // cordão, já na ordem de profundidade
   uniform sampler2D uPos, uRest;
-  uniform float uBack, uHalo;
+  uniform float uBack, uHalo, uN;
+  uniform float uCai; // 0 recolhida, 1 toda caída
   ${COMUM}
   out vec2 vUv, vP;
   out float vS, vH, vO, vL, vT;
-  flat out float vI;
+  flat out float vI, vG;
   vec4 pt(sampler2D s, float k, float n) { return texelFetch(s, ivec2(int(clamp(k, 0., ${K - 1}.)), int(n)), 0); }
   vec4 curve(sampler2D s, float n, float t, out vec2 d) {
     float f = t * ${K - 1}., k = min(floor(f), ${K - 2}.), u = f - k;
@@ -98,24 +100,26 @@ const CORDAO_V = /* glsl */ `#version 300 es
   }
   void main() {
     float n = i;
+    // o cordão entra pela borda: a ponta desce primeiro e puxa o resto
+    float g = clamp(uCai * 1.4 - .4 * fract(n * .618), 0., 1.), T = a.x * g, X = 1. - g + T;
     vec2 dr, dp, dq;
     vec4 p, r;
     if (uBack > .5) {
       // segunda camada: cordões de trás, com outra textura e menos movimento
-      float m = min(n + 2., ${N - 1}.), src = mod(n * 37. + 11., ${N}.);
-      vec4 rr = curve(uRest, n, a.x, dq);
-      vec4 pm = curve(uPos, m, a.x, dp), rm = curve(uRest, m, a.x, dr);
-      p = vec4(rr.xy + (pm.xy - rm.xy) * .6 + vec2(3., -14. * a.x), 0., 0.);
-      r = curve(uRest, src, a.x * .97, dr);
+      float m = min(n + 2., uN - 1.), src = mod(n * 37. + 11., uN);
+      vec4 rr = curve(uRest, n, T, dq);
+      vec4 pm = curve(uPos, m, T, dp), rm = curve(uRest, m, T, dr);
+      p = vec4(rr.xy + (pm.xy - rm.xy) * .6 + vec2(3., -14. * T), 0., 0.);
+      r = curve(uRest, src, X * .97, dr);
       r.z = min(r.z, 4.);
     } else {
-      p = curve(uPos, n, a.x, dp);
-      r = curve(uRest, n, a.x, dr);
+      p = curve(uPos, n, T, dp);
+      r = curve(uRest, n, X, dr);
     }
     float w = r.z + uHalo;
     vec2 q = p.xy + vec2(-dp.y, dp.x) * -a.y * w;
     vUv = r.xy + vec2(-dr.y, dr.x) * -a.y * w;
-    vP = q; vS = a.y * w; vH = r.z; vO = p.z; vL = p.w; vT = a.x; vI = n;
+    vP = q; vS = a.y * w; vH = r.z; vO = p.z; vL = p.w; vT = X; vI = n; vG = g;
     gl_Position = clip(q);
   }`
 
@@ -123,11 +127,12 @@ const CORDAO_F = /* glsl */ `#version 300 es
   precision highp float;
   in vec2 vUv, vP;
   in float vS, vH, vO, vL, vT;
-  flat in float vI;
+  flat in float vI, vG;
   out vec4 o;
-  uniform float uBack;
+  uniform float uBack, uFim, uAvulsos;
   ${COR}
   void main() {
+    if (vG < .004) discard;
     float d = abs(vS) - vH;
     float moved = clamp(vO, 0., 1.);
     float inside = 1. - smoothstep(-.1, 1.1, d);
@@ -139,7 +144,9 @@ const CORDAO_F = /* glsl */ `#version 300 es
     float u = clamp(vS / max(vH, 1.), -1., 1.);
     c *= mix(1., (.76 + .34 * sqrt(1. - u * u * .92)) * (1. - .14 * u), moved);
     c *= 1. - .5 * clamp(vL, -.7, .7);
-    if (uBack > .5) { if (vI < 2. || vI > ${N - 12}.) discard; c *= .27 + .09 * sin(vI * 5.1); cover *= smoothstep(1., .985, vT); }
+    if (uBack > .5) { if (vI < 2. || vI > uFim) discard; c *= .27 + .09 * sin(vI * 5.1); cover *= smoothstep(1., .985, vT); }
+    // pontas avulsas da lateral só existem com a franja inteira caída
+    if (vI > uAvulsos) cover *= smoothstep(.9, 1., vG);
     // sombra curta sobre quem está atrás
     float halo = (1. - smoothstep(0., 7., d)) * .34 * moved * step(.02, vT) * smoothstep(1., .97, vT) * (1. - uBack);
     float al = cover + halo * (1. - cover);
@@ -148,10 +155,10 @@ const CORDAO_F = /* glsl */ `#version 300 es
 
 const SOMBRA_F = /* glsl */ `#version 300 es
   precision highp float;
-  in vec2 vUv, vP; in float vS, vH, vO, vL, vT; flat in float vI;
+  in vec2 vUv, vP; in float vS, vH, vO, vL, vT; flat in float vI, vG;
   out vec4 o;
-  uniform sampler2D uPeca;
-  void main() { o = vec4(texture(uPeca, vUv / vec2(${PECA.w}., ${PECA.h}.), 1.).a * step(abs(vS), vH + .6)); }`
+  uniform sampler2D uPeca; uniform float uAvulsos;
+  void main() { if (vI > uAvulsos && vG < 1.) discard; o = vec4(texture(uPeca, vUv / vec2(${PECA.w}., ${PECA.h}.), 1.).a * step(abs(vS), vH + .6) * step(.004, vG)); }`
 
 const BORRA_F = /* glsl */ `#version 300 es
   precision highp float;
@@ -168,63 +175,55 @@ const BOJO_V = /* glsl */ `#version 300 es
   void main() { vP = a; vD = b - a.y; gl_Position = clip(a); }`
 const BOJO_F = /* glsl */ `#version 300 es
   precision highp float;
-  in vec2 vP; in float vD; out vec4 o; ${COR}
+  in vec2 vP; in float vD; out vec4 o; uniform float uAl; ${COR}
   void main() {
     // o tecido cede de leve sob a mão
     vec2 to = vP - uHand.xy;
     vec2 p = vP + to * exp(-dot(to, to) / 5200.) * .055 * uHand.z;
     vec4 y = yarn(p, vP, -.6);
-    float al = y.a * smoothstep(-7., 1., vD);
+    float al = y.a * smoothstep(-7., 1., vD) * uAl;
     o = vec4(show(y.rgb) * al, al);
   }`
 
-const ENF_V = /* glsl */ `#version 300 es
+/** Plaquinha: centro e giro medidos no decote, ao lado da alça. */
+const PLACA = { x: 498.5, y: 497, giro: -0.5227, w: 62, h: 12.9 }
+const PLACA_V = /* glsl */ `#version 300 es
   precision highp float;
-  in vec2 a; in vec4 b, c;
-  ${COMUM}
-  uniform float uShadow;
-  out vec2 v; flat out vec3 vC;
+  in vec2 a; ${COMUM}
+  uniform vec3 uHand; uniform float uSombra;
+  out vec2 v;
   void main() {
-    v = a * 2. - 1.;
-    float r = b.z * mix(1.103, 1.62, uShadow);
-    // a medalha gira no próprio eixo e estreita
-    vec2 thin = vec2(c.x > 5.5 ? mix(.66, 1., smoothstep(0., .8, c.y)) : 1., 1.);
-    float s = sin(b.w), k = cos(b.w);
-    vec2 q = mat2(k, s, -s, k) * (v * thin) * r + b.xy + vec2(.3, .42) * b.z * uShadow * c.w;
-    vC = c.xyz;
-    gl_Position = clip(q);
+    vec2 m = vec2(${PLACA.w.toFixed(1)}, ${PLACA.h.toFixed(1)}) + uSombra * 9.;
+    v = (a * 2. - 1.) * m;
+    float s = sin(${PLACA.giro}), k = cos(${PLACA.giro});
+    vec2 c = vec2(${PLACA.x}, ${PLACA.y});
+    // acompanha o tecido, que cede sob a mão
+    vec2 to = c - uHand.xy;
+    c -= to * exp(-dot(to, to) / 5200.) * .055 * uHand.z;
+    gl_Position = clip(c + mat2(k, s, -s, k) * v + uSombra * vec2(1.6, 2.6));
   }`
-const ENF_F = /* glsl */ `#version 300 es
+const PLACA_F = /* glsl */ `#version 300 es
   precision highp float;
-  in vec2 v; flat in vec3 vC; out vec4 o;
-  uniform sampler2D uEnf; uniform float uShadow;
-  vec4 cut(float n) { return texture(uEnf, (vec2(mod(n, 4.), floor(n / 4.)) + v * .5 + .5) / vec2(4., 2.), -.7); }
+  in vec2 v; out vec4 o;
+  uniform sampler2D uPlaca; uniform vec3 uHand; uniform float uSombra, uAl, uLuz;
   void main() {
-    if (uShadow > .5) {
-      float d = length(v);
-      float k = 1. - smoothstep(.2, 1., d);
-      float al = (k * k * .55 + k * .16) * vC.z;
-      o = vec4(vec3(.13, .055, .025) * al, al);
+    vec2 m = vec2(${PLACA.w.toFixed(1)}, ${PLACA.h.toFixed(1)});
+    if (uSombra > .5) {
+      float d = length(max(abs(v) - m + 3., 0.)) - 3.;
+      float k = 1. - smoothstep(-2.5, 6.5, d);
+      float al = k * k * .62 * uAl;
+      o = vec4(vec3(.12, .05, .02) * al, al);
       return;
     }
-    vec4 t = cut(vC.x);
-    vec3 c = t.rgb;
-    if (vC.x > 5.5) {
-      // medalha: do âmbar na sombra ao dourado em cheio
-      vec4 u = cut(7.);
-      float f = smoothstep(.15, .95, vC.y + v.x * .35 - v.y * .25);
-      c = mix(u.rgb * 1.15, t.rgb, f);
-      float d = length(v) * 1.103;
-      float rim = smoothstep(.86, .93, d);
-      c = mix(c, vec3(1., .86, .45) * t.a * (.55 + .6 * smoothstep(-.4, .9, -v.x - v.y)), rim * .8);
-      c += vec3(1., .85, .5) * t.a * .25 * smoothstep(.75, 1., vC.y);
-    } else if (vC.x < 2.5) {
-      // pérola: tira o reflexo da peça terracota e devolve o nácar
-      float l = dot(c, vec3(.3, .59, .11));
-      c = mix(c, vec3(l), .62);
-      c = (c * 1.24 - .05 * t.a) * vec3(1.05, .955, .825);
-    } else c *= vec3(1.1, 1., .86);
-    o = vec4(min(c, vec3(t.a)), t.a);
+    vec4 t = texture(uPlaca, v / m * .5 + .5, -.8);
+    vec3 c = pow(t.rgb, vec3(2.2)) * vec3(1.12, .93, .66);
+    // metal escovado: o reflexo corre quando a mão ou a luz se move
+    float f = v.x * .021 + v.y * .03 - uLuz;
+    float b = exp(-f * f * 9.) + .5 * exp(-(f + .75) * (f + .75) * 40.);
+    c *= 1.02 + .6 * b;
+    c = pow(clamp(c / (1. + max(c - .8, 0.) * .5), 0., 1.), vec3(1. / 2.2));
+    float al = t.a * uAl;
+    o = vec4(c * al, al);
   }`
 
 function program(gl: WebGL2RenderingContext, vs: string, fs: string) {
@@ -247,26 +246,35 @@ function program(gl: WebGL2RenderingContext, vs: string, fs: string) {
 }
 type Prog = ReturnType<typeof program>
 
-async function bitmap(src: string, premultiply: boolean) {
+async function bitmap(src: string) {
   const r = await fetch(src)
   if (!r.ok) throw new Error(`${r.status} ${src}`)
-  return createImageBitmap(await r.blob(), { premultiplyAlpha: premultiply ? 'premultiply' : 'none', colorSpaceConversion: 'none' })
+  return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
 }
 
+interface Peca { franja: Franja; img: WebGLTexture; rest: WebGLTexture; pos: WebGLTexture; fios: WebGLVertexArrayObject; sombra: WebGLVertexArrayObject; fixo: WebGLVertexArrayObject }
+
+const DIR = '/images/manequim/'
+const passo = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+
 export class Motor {
-  readonly franja = new Franja()
-  private enf = new Enfeites()
+  /** Mão da pessoa, em pixels da peça. Vale para as duas formas. */
+  readonly hand: Mao = { x: 0, y: 0, on: 0 }
   private gl: WebGL2RenderingContext
-  private prog!: Record<'parede' | 'cordao' | 'sombra' | 'borra' | 'bojo' | 'enf', Prog>
+  private prog!: Record<'parede' | 'cordao' | 'sombra' | 'borra' | 'bojo' | 'placa', Prog>
   private tex: Record<string, WebGLTexture> = {}
   private vao: Record<string, WebGLVertexArrayObject> = {}
   private fbo: { f: WebGLFramebuffer; t: WebGLTexture }[] = []
-  private inst!: WebGLBuffer
+  private formas: Partial<Record<Forma, Peca>> = {}
+  private pedido: Promise<void> | null = null
   private view = { s: 1, x: 0, y: 0 }
   private from: Fio
   private to: Fio
   private sweep = 1e4
-  mode: CharmMode = 'full'
+  private alvo: Forma = 'solta'
+  /** 0 com a franja solta, 1 com ela dobrada. */
+  private dobra = 0
+  private t = 0
   still = false
   private readonly sw = 304
   private readonly sh = 618
@@ -280,35 +288,13 @@ export class Motor {
 
   async load() {
     const gl = this.gl
-    const dir = '/images/manequim/'
-    const [w, p, e] = await Promise.all([bitmap(`${dir}parede.webp`, false), bitmap(`${dir}peca.webp`, false), bitmap(`${dir}enfeites.webp`, true)])
+    const [w, p, l] = await Promise.all([bitmap(`${DIR}parede.webp`), bitmap(`${DIR}peca.webp`), bitmap(`${DIR}placa.webp`)])
     if (gl.isContextLost()) throw new Error('contexto perdido')
     this.prog = {
       parede: program(gl, TELA_V, PAREDE_F), cordao: program(gl, CORDAO_V, CORDAO_F), sombra: program(gl, CORDAO_V, SOMBRA_F),
-      borra: program(gl, TELA_V, BORRA_F), bojo: program(gl, BOJO_V, BOJO_F), enf: program(gl, ENF_V, ENF_F),
+      borra: program(gl, TELA_V, BORRA_F), bojo: program(gl, BOJO_V, BOJO_F), placa: program(gl, PLACA_V, PLACA_F),
     }
-    const aniso = gl.getExtension('EXT_texture_filter_anisotropic')
-    const image = (b: ImageBitmap) => {
-      const t = gl.createTexture()!
-      gl.bindTexture(gl.TEXTURE_2D, t)
-      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, b)
-      gl.generateMipmap(gl.TEXTURE_2D)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-      if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4)
-      b.close()
-      return t
-    }
-    const table = (d: Float32Array) => {
-      const t = gl.createTexture()!
-      gl.bindTexture(gl.TEXTURE_2D, t)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, K, N, 0, gl.RGBA, gl.FLOAT, d)
-      for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, f, gl.NEAREST)
-      return t
-    }
-    this.tex = { parede: image(w), peca: image(p), enf: image(e), rest: table(this.franja.rest), pos: table(this.franja.pos) }
+    this.tex = { parede: this.image(w), placa: this.image(l) }
     for (let i = 0; i < 2; i++) {
       const t = gl.createTexture()!
       gl.bindTexture(gl.TEXTURE_2D, t)
@@ -320,7 +306,81 @@ export class Motor {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0)
       this.fbo.push({ f, t })
     }
-    this.geometry()
+    for (const k of ['parede', 'borra', 'placa'] as const) this.vao[k] = this.make(() => { this.buffer(QUAD); this.attr(this.prog[k].a('a'), 2) })
+    gl.bindVertexArray(null)
+    this.formas.solta = this.montar(SOLTA, p, BARRA)
+  }
+
+  /** A segunda forma só é baixada quando faz falta. */
+  carregarDobra() {
+    return this.pedido ??= (async () => {
+      const [d, img] = await Promise.all([import('@/lib/franja-dobrada'), bitmap(`${DIR}dobrada.webp`)])
+      if (this.gl.isContextLost()) return
+      this.formas.dobrada = this.montar(d.DOBRADA, img, d.BORDA)
+    })().catch((e) => { this.pedido = null; throw e })
+  }
+
+  private image(b: ImageBitmap) {
+    const gl = this.gl, t = gl.createTexture()!
+    gl.bindTexture(gl.TEXTURE_2D, t)
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, b)
+    gl.generateMipmap(gl.TEXTURE_2D)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    const aniso = gl.getExtension('EXT_texture_filter_anisotropic')
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4)
+    b.close()
+    return t
+  }
+
+  /** Imagem, física e malhas de uma das formas. */
+  private montar(dados: { n: number; b64: string }, b: ImageBitmap, barra: [number, number][]): Peca {
+    const gl = this.gl, franja = new Franja(dados, this.hand), N = franja.n
+    const table = (d: Float32Array) => {
+      const t = gl.createTexture()!
+      gl.bindTexture(gl.TEXTURE_2D, t)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, K, N, 0, gl.RGBA, gl.FLOAT, d)
+      for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, f, gl.NEAREST)
+      return t
+    }
+    const seg: number[] = []
+    for (let r = 0; r <= ROWS; r++) seg.push(r / ROWS, -1, r / ROWS, 1)
+    // ordem embaralhada: cada cordão tem quem passe na frente e atrás
+    const order = Array.from({ length: N }, (_, i) => i).sort((p, q) => Math.sin(p * 91.7) - Math.sin(q * 91.7))
+    const tiras = (k: 'cordao' | 'sombra') => this.make(() => {
+      this.buffer(new Float32Array(seg)); this.attr(this.prog[k].a('a'), 2)
+      this.buffer(new Float32Array(order)); this.attr(this.prog[k].a('i'), 1, 0, 0, 1)
+    })
+    const edge = (x: number) => {
+      for (let i = 1; i < barra.length; i++) if (x <= barra[i][0]) {
+        const [p, q] = [barra[i - 1], barra[i]]
+        return p[1] + ((q[1] - p[1]) * (x - p[0])) / (q[0] - p[0])
+      }
+      return barra[barra.length - 1][1]
+    }
+    const cup: number[] = []
+    for (let x = 0; x <= PECA.w; x += 4) { const e = edge(x); cup.push(x, 0, e, x, e + 9, e) }
+    const fixo = this.make(() => { this.buffer(new Float32Array(cup)); this.attr(this.prog.bojo.a('a'), 2, 12); this.attr(this.prog.bojo.a('b'), 1, 12, 8) })
+    const peca = { franja, img: this.image(b), rest: table(franja.rest), pos: table(franja.pos), fios: tiras('cordao'), sombra: tiras('sombra'), fixo }
+    gl.bindVertexArray(null)
+    return peca
+  }
+
+  private attr(loc: number, n: number, stride = 0, off = 0, div = 0) {
+    if (loc < 0) return
+    const gl = this.gl
+    gl.enableVertexAttribArray(loc)
+    gl.vertexAttribPointer(loc, n, gl.FLOAT, false, stride, off)
+    gl.vertexAttribDivisor(loc, div)
+  }
+
+  private make(f: () => void) {
+    const v = this.gl.createVertexArray()!
+    this.gl.bindVertexArray(v)
+    f()
+    return v
   }
 
   private buffer(d: Float32Array, use: number = this.gl.STATIC_DRAW) {
@@ -328,46 +388,6 @@ export class Motor {
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, b)
     this.gl.bufferData(this.gl.ARRAY_BUFFER, d, use)
     return b
-  }
-
-  private geometry() {
-    const gl = this.gl
-    const attr = (loc: number, n: number, stride = 0, off = 0, div = 0) => {
-      if (loc < 0) return
-      gl.enableVertexAttribArray(loc)
-      gl.vertexAttribPointer(loc, n, gl.FLOAT, false, stride, off)
-      gl.vertexAttribDivisor(loc, div)
-    }
-    const make = (f: () => void) => { const v = gl.createVertexArray()!; gl.bindVertexArray(v); f(); return v }
-    const quad = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1])
-    for (const k of ['parede', 'borra'] as const) this.vao[k] = make(() => { this.buffer(quad); attr(this.prog[k].a('a'), 2) })
-
-    const seg: number[] = []
-    for (let r = 0; r <= ROWS; r++) seg.push(r / ROWS, -1, r / ROWS, 1)
-    // ordem embaralhada: cada cordão tem quem passe na frente e atrás
-    const order = Array.from({ length: N }, (_, i) => i).sort((a, b) => Math.sin(a * 91.7) - Math.sin(b * 91.7))
-    for (const k of ['cordao', 'sombra'] as const) {
-      this.vao[k] = make(() => {
-        this.buffer(new Float32Array(seg)); attr(this.prog[k].a('a'), 2)
-        this.buffer(new Float32Array(order)); attr(this.prog[k].a('i'), 1, 0, 0, 1)
-      })
-    }
-    const edge = (x: number) => {
-      for (let i = 1; i < BARRA.length; i++) if (x <= BARRA[i][0]) {
-        const [a, b] = [BARRA[i - 1], BARRA[i]]
-        return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0])
-      }
-      return BARRA[BARRA.length - 1][1]
-    }
-    const cup: number[] = []
-    for (let x = 0; x <= PECA.w; x += 4) { const e = edge(x); cup.push(x, 0, e, x, e + 9, e) }
-    this.vao.bojo = make(() => { this.buffer(new Float32Array(cup)); attr(this.prog.bojo.a('a'), 2, 12); attr(this.prog.bojo.a('b'), 1, 12, 8) })
-    this.vao.enf = make(() => {
-      this.buffer(quad); attr(this.prog.enf.a('a'), 2)
-      this.inst = this.buffer(new Float32Array(MAX * 8), gl.DYNAMIC_DRAW)
-      attr(this.prog.enf.a('b'), 4, 32, 0, 1); attr(this.prog.enf.a('c'), 4, 32, 16, 1)
-    })
-    gl.bindVertexArray(null)
   }
 
   resize(w: number, h: number) {
@@ -392,18 +412,36 @@ export class Motor {
     this.from = this.to
     this.to = f
     this.sweep = this.still ? 1e4 : 330
-    if (!this.still) this.franja.blow(0.22)
+    this.blow(0.22)
+  }
+
+  blow(v: number) { if (!this.still) for (const f of Object.values(this.formas)) f.franja.blow(v) }
+
+  /** Troca a forma de usar; a franja passa por cima da borda e cai. */
+  async vestir(f: Forma) {
+    this.alvo = f
+    if (f === 'dobrada') await this.carregarDobra()
+    if (this.alvo !== f) return
+    if (this.still) this.dobra = f === 'dobrada' ? 1 : 0
+    this.blow(0.5)
   }
 
   draw(dt: number) {
-    const { gl, prog, tex, vao, franja } = this
-    franja.still = this.still
-    franja.advance(dt)
-    this.enf.update(Math.min(dt, 0.04), this.mode, franja, this.still)
+    const { gl, prog, tex, vao } = this
+    this.t += dt
     this.sweep = Math.min(1e4, this.sweep + dt * 1700)
-
-    gl.bindTexture(gl.TEXTURE_2D, tex.pos)
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, K, N, gl.RGBA, gl.FLOAT, franja.pos)
+    const quer = this.alvo === 'dobrada' && this.formas.dobrada ? 1 : 0
+    this.dobra += Math.max(-dt / 1.5, Math.min(dt / 1.5, quer - this.dobra))
+    const d = this.dobra
+    // uma recolhe enquanto a outra cai, com um respiro entre as duas
+    const ativas = ([['solta', 1 - passo(0, 0.6, d)], ['dobrada', passo(0.22, 1, d)]] as const)
+      .flatMap(([k, cai]) => { const f = this.formas[k]; return f && cai > 0 ? [{ k, cai, ...f }] : [] })
+    for (const f of ativas) {
+      f.franja.still = this.still
+      f.franja.advance(dt)
+      gl.bindTexture(gl.TEXTURE_2D, f.pos)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, K, f.franja.n, gl.RGBA, gl.FLOAT, f.franja.pos)
+    }
     const bind = (p: Prog, n: string, t: WebGLTexture, u: number) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(p.u(n), u) }
     const strip = (ROWS + 1) * 2
 
@@ -420,9 +458,13 @@ export class Motor {
     gl.uniform4f(p.u('uView'), 2 / PECA.w, 2 / PECA.h, -1, -1)
     gl.uniform1f(p.u('uBack'), 0)
     gl.uniform1f(p.u('uHalo'), 0.6)
-    bind(p, 'uPos', tex.pos, 0); bind(p, 'uRest', tex.rest, 1); bind(p, 'uPeca', tex.peca, 2)
-    gl.bindVertexArray(vao.sombra)
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, strip, N)
+    for (const f of ativas) {
+      gl.uniform1f(p.u('uN'), f.franja.n); gl.uniform1f(p.u('uCai'), f.cai)
+      gl.uniform1f(p.u('uAvulsos'), f.k === 'solta' ? f.franja.n - 10 : 1e4)
+      bind(p, 'uPos', f.pos, 0); bind(p, 'uRest', f.rest, 1); bind(p, 'uPeca', f.img, 2)
+      gl.bindVertexArray(f.sombra)
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, strip, f.franja.n)
+    }
     gl.disable(gl.BLEND)
     p = prog.borra
     gl.useProgram(p.p)
@@ -449,48 +491,56 @@ export class Motor {
     gl.bindVertexArray(vao.parede)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
 
-    // 3. cordões de trás, da frente, e os bojos por cima
     gl.enable(gl.BLEND)
-    const color = (q: Prog) => {
+    const color = (q: Prog, img: WebGLTexture) => {
+      gl.useProgram(q.p)
       gl.uniform4f(q.u('uView'), ...view)
       gl.uniform3f(q.u('uA'), ...this.from.rgb); gl.uniform3f(q.u('uB'), ...this.to.rgb)
       gl.uniform4f(q.u('uGs'), this.from.g, this.from.s, this.to.g, this.to.s)
       gl.uniform2f(q.u('uTone'), this.from.t, this.to.t)
       gl.uniform1f(q.u('uSweep'), this.sweep)
-      gl.uniform3f(q.u('uHand'), franja.hand.x, franja.hand.y, franja.hand.on)
-      bind(q, 'uPeca', tex.peca, 2)
+      gl.uniform3f(q.u('uHand'), this.hand.x, this.hand.y, this.hand.on)
+      bind(q, 'uPeca', img, 2)
     }
-    p = prog.cordao
-    gl.useProgram(p.p)
-    color(p)
-    bind(p, 'uPos', tex.pos, 0); bind(p, 'uRest', tex.rest, 1)
-    gl.bindVertexArray(vao.cordao)
-    gl.uniform1f(p.u('uBack'), 1)
-    gl.uniform1f(p.u('uHalo'), 1.2)
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, strip, N)
-    gl.uniform1f(p.u('uBack'), 0)
-    gl.uniform1f(p.u('uHalo'), 7)
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, strip, N)
-    p = prog.bojo
-    gl.useProgram(p.p)
-    color(p)
-    gl.bindVertexArray(vao.bojo)
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, (PECA.w / 4 + 1) * 2)
-
-    // 4. pérolas e medalhas, com a sombra de cada uma
-    if (this.enf.count) {
-      p = prog.enf
-      gl.useProgram(p.p)
-      gl.uniform4f(p.u('uView'), ...view)
-      bind(p, 'uEnf', tex.enf, 3)
-      gl.bindVertexArray(vao.enf)
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.inst)
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.enf.data, 0, this.enf.count * 8)
-      for (const k of [1, 0]) {
-        gl.uniform1f(p.u('uShadow'), k)
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.enf.count)
+    const fios = (f: (typeof ativas)[number]) => {
+      const q = prog.cordao
+      color(q, f.img)
+      gl.uniform1f(q.u('uN'), f.franja.n); gl.uniform1f(q.u('uCai'), f.cai)
+      gl.uniform1f(q.u('uFim'), f.franja.n - (f.k === 'solta' ? 12 : 9))
+      gl.uniform1f(q.u('uAvulsos'), f.k === 'solta' ? f.franja.n - 10 : 1e4)
+      bind(q, 'uPos', f.pos, 0); bind(q, 'uRest', f.rest, 1)
+      gl.bindVertexArray(f.fios)
+      for (const [back, halo] of [[1, 1.2], [0, 7]]) {
+        gl.uniform1f(q.u('uBack'), back); gl.uniform1f(q.u('uHalo'), halo)
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, strip, f.franja.n)
       }
     }
+    const fixo = (f: Peca, al: number) => {
+      color(prog.bojo, f.img)
+      gl.uniform1f(prog.bojo.u('uAl'), al)
+      gl.bindVertexArray(f.fixo)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, (PECA.w / 4 + 1) * 2)
+    }
+
+    // 3. franja solta, bojos por cima e a plaquinha no decote
+    const solta = ativas.find((f) => f.k === 'solta'), dobrada = ativas.find((f) => f.k === 'dobrada')
+    if (solta) fios(solta)
+    fixo(this.formas.solta!, 1)
+    const al = 1 - passo(0.5, 0.8, d)
+    if (al > 0) {
+      p = prog.placa
+      gl.useProgram(p.p)
+      gl.uniform4f(p.u('uView'), ...view)
+      gl.uniform3f(p.u('uHand'), this.hand.x, this.hand.y, this.hand.on)
+      gl.uniform1f(p.u('uAl'), al)
+      gl.uniform1f(p.u('uLuz'), (this.still ? 0.2 : 1.5 * Math.sin(this.t * 0.45)) + this.hand.on * (this.hand.x - PLACA.x) * 0.004)
+      bind(p, 'uPlaca', tex.placa, 3)
+      gl.bindVertexArray(vao.placa)
+      for (const k of [1, 0]) { gl.uniform1f(p.u('uSombra'), k); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4) }
+    }
+
+    // 4. franja dobrada: cobre os bojos e a plaquinha
+    if (dobrada) { fios(dobrada); fixo(dobrada, passo(0.18, 0.34, d)) }
     gl.bindVertexArray(null)
   }
 
@@ -498,3 +548,4 @@ export class Motor {
 }
 
 const ROWS = 63
+const QUAD = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1])
