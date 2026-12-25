@@ -2,25 +2,25 @@
 
 import dynamic from 'next/dynamic'
 import { useRef, useState } from 'react'
-import { useMotionValueEvent, useScroll } from 'framer-motion'
-import { threadState, type CharmMode } from '@/lib/threadState'
-import type { View } from '@/components/three/ThreadStage'
+import type { CharmMode } from '@/lib/threadState'
+import type { Fio } from '@/components/manequim/motor'
 import Bico from '@/components/ui/Bico'
 import { useInView } from '@/lib/hooks'
 import { waLink } from '@/lib/site'
 
-const ThreadStage = dynamic(() => import('@/components/three/ThreadStage'), { ssr: false })
+const Manequim = dynamic(() => import('@/components/manequim/Manequim'), { ssr: false })
 
-const YARNS = [
-  { name: 'Candy', hex: '#F2BE40' },
-  { name: 'Off white', hex: '#E6D8C6' },
-  { name: 'Terracota', hex: '#A33A12' },
-  { name: 'Verde', hex: '#1C6B3C' },
-  { name: 'Azul', hex: '#28348F' },
-  { name: 'Café', hex: '#4A2A20' },
+/** hex: amostra do seletor. fio: a mesma cor sob o sol da foto, em luz linear. */
+const YARNS: { name: string; hex: string; fio: Fio }[] = [
+  { name: 'Candy', hex: '#F0CF72', fio: { rgb: [0.843, 0.548, 0.133], g: 1, s: 0, t: 1 } },
+  { name: 'Off white', hex: '#EADFCF', fio: { rgb: [0.83, 0.65, 0.42], g: 1.05, s: 0, t: 0.6 } },
+  { name: 'Terracota', hex: '#A33A12', fio: { rgb: [0.315, 0.037, 0.008], g: 1.5, s: 0.018, t: 0.5 } },
+  { name: 'Verde', hex: '#1C6B3C', fio: { rgb: [0.022, 0.125, 0.034], g: 1.5, s: 0.02, t: 0.4 } },
+  { name: 'Azul', hex: '#28348F', fio: { rgb: [0.022, 0.034, 0.18], g: 1.5, s: 0.02, t: 0.4 } },
+  { name: 'Café', hex: '#4A2A20', fio: { rgb: [0.098, 0.029, 0.0085], g: 1.5, s: 0.022, t: 0.5 } },
 ]
 const CHARMS: { mode: CharmMode; name: string; text: string }[] = [
-  { mode: 'none', name: 'Só a trama', text: 'sem aplicações' },
+  { mode: 'none', name: 'Só o fio', text: 'sem aplicações' },
   { mode: 'pearls', name: 'Pérolas', text: 'com pérolas' },
   { mode: 'full', name: 'Pérolas e medalhas', text: 'com pérolas e medalhas douradas' },
 ]
@@ -30,12 +30,8 @@ export default function SobMedida() {
   const { seen } = useInView(root, '600px')
   const [yarn, setYarn] = useState(YARNS[0])
   const [charm, setCharm] = useState(CHARMS[2])
-  const state = useRef(threadState({ morph: 1, charms: 1, color: YARNS[0].hex }))
-  const view = useRef<View>({ zoom: 0.8, tilt: -0.1, lift: 0 })
-  const { scrollYProgress } = useScroll({ target: root, offset: ['start end', 'end start'] })
-  useMotionValueEvent(scrollYProgress, 'change', (v) => { view.current.tilt = -0.34 + v * 0.5 })
 
-  const message = `Olá! Quero encomendar uma peça sob medida no tom ${yarn.name.toLowerCase()}, ${charm.text}. Como funciona?`
+  const message = `Olá! Quero encomendar um top de franjas sob medida no tom ${yarn.name.toLowerCase()}, ${charm.text}. Como funciona?`
 
   return (
     <section
@@ -46,16 +42,16 @@ export default function SobMedida() {
       className="relative touch-pan-y bg-vinho-fundo text-white lg:min-h-[100svh]"
     >
       <Bico className="text-vinho-fundo" />
-      <div className="relative h-[46svh] overflow-hidden lg:absolute lg:inset-y-0 lg:left-[44%] lg:right-0 lg:h-auto">
-        {seen && <ThreadStage host={root} state={state} view={view} mode={charm.mode} near={7.6} />}
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,#2A0000,transparent_24%)] lg:bg-[linear-gradient(to_right,#2A0000,transparent_24%)]" aria-hidden="true" />
+      <div className="relative h-[72svh] overflow-hidden lg:absolute lg:inset-y-0 lg:left-[44%] lg:right-0 lg:h-auto">
+        {seen && <Manequim host={root} fio={yarn.fio} mode={charm.mode} />}
+        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,#2A0000,transparent_16%)] lg:bg-[linear-gradient(to_right,#2A0000,transparent_30%)]" aria-hidden="true" />
       </div>
 
       <div className="miolo relative flex flex-col justify-center pb-20 pt-4 lg:pointer-events-none lg:min-h-[100svh] lg:pb-16 lg:pt-24">
         <div className="lg:pointer-events-auto lg:w-[40%]">
           <h2 id="medida-titulo" className="titulo titulo-lg max-w-[10ch]">Escolha o seu fio</h2>
           <p className="texto mt-4 max-w-[34ch] text-white/80">
-            Seu look feito sob medida, só para você. Troque a cor e passe a mão na trama.
+            Seu look feito sob medida, só para você. Troque a cor e passe a mão nas franjas.
           </p>
           <div className="mt-10 flex flex-col items-start gap-8">
           <fieldset>
@@ -65,7 +61,7 @@ export default function SobMedida() {
                 <label key={y.name} className="relative cursor-pointer">
                   <input
                     type="radio" name="fio" className="peer sr-only" checked={yarn === y}
-                    onChange={() => { setYarn(y); state.current.color = y.hex }}
+                    onChange={() => { setYarn(y) }}
                   />
                   <span
                     className="block size-11 rounded-full border border-white/25 ring-ouro ring-offset-[3px] ring-offset-vinho transition-shadow duration-300 peer-checked:ring-2 peer-focus-visible:ring-4"
