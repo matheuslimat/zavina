@@ -10,6 +10,8 @@ export interface ThreadState {
   /** Posição do cursor no tecido, de -1 a 1. */
   px: number
   py: number
+  /** Ligado quando o aparelho não acompanha: desliga a penugem. */
+  lite?: boolean
 }
 
 export const threadState = (init: Partial<ThreadState> = {}): ThreadState => ({

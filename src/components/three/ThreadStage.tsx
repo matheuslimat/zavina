@@ -4,6 +4,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import Thread from './Thread'
+import { buildStudio } from './charms'
 import type { CharmMode, ThreadState } from '@/lib/threadState'
 import { useInView, useMedia, useReduced } from '@/lib/hooks'
 
@@ -22,10 +23,12 @@ interface Props {
   view: React.RefObject<View>
   mode?: CharmMode
   near?: number
+  /** Falso quando algo opaco cobre a cena: para de desenhar. */
+  active?: boolean
   onReady?: () => void
 }
 
-export default function ThreadStage({ host, state, view, mode, near = 9.5, onReady }: Props) {
+export default function ThreadStage({ host, state, view, mode, near = 6.8, active = true, onReady }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const { visible } = useInView(box, '80px')
   const reduced = useReduced()
@@ -67,19 +70,22 @@ export default function ThreadStage({ host, state, view, mode, near = 9.5, onRea
         <Canvas
           key={small ? 's' : 'l'}
           flat
-          frameloop={visible ? (reduced ? 'demand' : 'always') : 'never'}
+          frameloop={visible && active ? (reduced ? 'demand' : 'always') : 'never'}
           dpr={small ? [1, 1.5] : [1, 1.75]}
           camera={{ position: [0, 0, 18], fov: 35, near: 0.5, far: 80 }}
           gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
           style={{ opacity: ready ? 1 : 0, transition: 'opacity .7s', pointerEvents: 'none' }}
         >
-          <Rig state={state} view={view} near={near} still={reduced} onReady={() => { setReady(true); onReady?.() }} />
+          <Rig state={state} view={view} near={small ? near + 2.4 : near} still={reduced} onReady={() => { setReady(true); onReady?.() }} />
           <Thread
             state={state as React.MutableRefObject<ThreadState>}
             mode={mode}
-            cols={small ? 18 : 30}
-            rows={small ? 18 : 16}
-            radial={small ? 6 : 9}
+            cols={small ? 14 : 26}
+            rows={small ? 22 : 18}
+            radial={small ? 8 : 12}
+            hairs={small ? 7000 : 26000}
+            detail={small ? 512 : 1024}
+            charmGap={small ? 3.4 : 4.4}
             logoScale={3.4}
             wave={small ? 0.8 : 1}
             staticFrame={reduced}
@@ -91,9 +97,15 @@ export default function ThreadStage({ host, state, view, mode, near = 9.5, onRea
 }
 
 function Rig({ state, view, near, still, onReady }: { state: Props['state']; view: Props['view']; near: number; still: boolean; onReady: () => void }) {
-  const { camera, scene, size, setDpr, invalidate } = useThree()
+  const { gl, camera, scene, size, setDpr, invalidate } = useThree()
   const n = useRef(0)
   const slow = useRef(0)
+
+  useEffect(() => {
+    const studio = buildStudio(gl)
+    scene.environment = studio.texture
+    return () => { studio.dispose(); scene.environment = null }
+  }, [gl, scene])
 
   // Com movimento reduzido só redesenhamos quando algo muda.
   useEffect(() => {
@@ -107,12 +119,15 @@ function Rig({ state, view, near, still, onReady }: { state: Props['state']; vie
     // Se a placa não acompanha, baixa a resolução antes de perder fluidez.
     if (n.current > 40 && dt < 0.2) {
       slow.current = slow.current * 0.96 + dt * 0.04
-      if (n.current === 160 && slow.current > 0.021) setDpr(1)
+      if (n.current % 120 === 100 && slow.current > 0.021) {
+        if (state.current!.lite) setDpr(1)
+        state.current!.lite = true
+      }
     }
     const v = view.current!
     const aspect = size.width / size.height
     const half = Math.tan(THREE.MathUtils.degToRad(17.5))
-    const far = Math.max(19.5, 4.1 / (half * aspect))
+    const far = Math.max(23.5, 4.1 / (half * aspect))
     const z = far + (near - far) * v.zoom
     const k = still ? 1 : 1 - Math.exp(-Math.min(dt, 0.05) * 8)
     const px = still ? 0 : state.current!.px, py = still ? 0 : state.current!.py
