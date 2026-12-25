@@ -20,3 +20,6 @@ Thumbs.db
 
 # Screenshots
 screenshot-*.png
+
+# TypeScript
+*.tsbuildinfo
