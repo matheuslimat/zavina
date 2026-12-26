@@ -113,6 +113,9 @@ export default function Manequim({ host, fio, forma }: Props) {
 
     const ro = new ResizeObserver(() => { if (m) { size(); if (reduced) m.draw(0) } })
     ;(async () => {
+      // em desenvolvimento o React monta, desmonta e monta de novo na hora: só a que fica usa o canvas
+      await Promise.resolve()
+      if (!alive) return
       try {
         m = new Motor(canvas, latest.current.fio)
         m.still = reduced
