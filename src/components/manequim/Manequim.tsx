@@ -37,8 +37,10 @@ export default function Manequim({ host, fio, forma }: Props) {
   useEffect(() => {
     const canvas = cv.current!, area = box.current!, root = host.current!, mao = guide.current!
     let m: Motor, raf = 0, alive = true, last = 0, slow = 0, frames = 0, cap = 2
-    // guia: espera, tempo do gesto e quanto a pessoa já mexeu por conta própria
-    let wait = 0.9, demo = -1, seen = false, combed = 0, own = false, px = 0
+    // guia: espera, tempo do gesto, há quanto tempo a pessoa parou e quanto ela já mexeu
+    let wait = 0.9, demo = -1, idle = 0, combed = 0, own = false, px = 0
+    // quem ainda não mexeu vê a mão logo; quem já mexeu, só depois de uma pausa maior
+    const pausa = () => (combed > 260 ? 7 : 2.5)
     let off = () => {}
     const target = { x: 0, y: 0, on: 0 }
 
@@ -51,20 +53,19 @@ export default function Manequim({ host, fio, forma }: Props) {
       const u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height
       const [x, y] = m.toPiece(u, v)
       // entrar de fora não arrasta a franja de um lado ao outro
-      if (!target.on) { m.hand.x = x; m.hand.y = y }
+      if (!target.on || !own) { m.hand.x = x; m.hand.y = y }
       target.x = x; target.y = y
       target.on = u >= 0 && u <= 1 && v >= 0 && v <= 1 ? 1 : 0
-      // a mão-guia sai da frente; só some de vez depois que a pessoa mexe na franja
+      // a mão-guia sai da frente enquanto a pessoa mexe
       if (target.on) {
         if (own && e.type === 'pointermove' && y > 620) combed += Math.abs(x - px)
         own = true
         px = x
         demo = -1
-        wait = 2.5
-        if (combed > 260) seen = true
-      } else own = false
+        idle = 0
+      } else if (own) leave()
     }
-    const leave = () => { target.on = 0; own = false }
+    const leave = () => { if (own) { wait = pausa(); combed = 0 } target.on = 0; own = false }
     let sy = scrollY
     const scroll = () => { if (awake.current && !reduced) m.blow(Math.min(0.05, Math.abs(scrollY - sy) / 5000)); sy = scrollY }
 
@@ -81,8 +82,10 @@ export default function Manequim({ host, fio, forma }: Props) {
       const dt = last ? Math.min(0.05, (t - last) / 1000) : 1 / 60
       last = t
       // a mão-guia passa pela franja, e a franja abre de verdade sob o dedo
-      if (seen || own) {
+      if (own) {
         mao.style.opacity = '0'
+        // mouse parado em cima não esconde a mão para sempre
+        if ((idle += dt) > pausa()) { leave(); wait = 0 }
       } else if (reduced) {
         show(CENTRO, ALTURA, 1, 'ambos')
       } else if (demo < 0) {
