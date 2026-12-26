@@ -129,7 +129,7 @@ const CORDAO_F = /* glsl */ `#version 300 es
   in float vS, vH, vO, vL, vT;
   flat in float vI, vG;
   out vec4 o;
-  uniform float uBack, uFim, uAvulsos;
+  uniform float uBack, uFim;
   ${COR}
   void main() {
     if (vG < .004) discard;
@@ -145,8 +145,6 @@ const CORDAO_F = /* glsl */ `#version 300 es
     c *= mix(1., (.76 + .34 * sqrt(1. - u * u * .92)) * (1. - .14 * u), moved);
     c *= 1. - .5 * clamp(vL, -.7, .7);
     if (uBack > .5) { if (vI < 2. || vI > uFim) discard; c *= .27 + .09 * sin(vI * 5.1); cover *= smoothstep(1., .985, vT); }
-    // pontas avulsas da lateral só existem com a franja inteira caída
-    if (vI > uAvulsos) cover *= smoothstep(.9, 1., vG);
     // sombra curta sobre quem está atrás
     float halo = (1. - smoothstep(0., 7., d)) * .34 * moved * step(.02, vT) * smoothstep(1., .97, vT) * (1. - uBack);
     float al = cover + halo * (1. - cover);
@@ -157,8 +155,8 @@ const SOMBRA_F = /* glsl */ `#version 300 es
   precision highp float;
   in vec2 vUv, vP; in float vS, vH, vO, vL, vT; flat in float vI, vG;
   out vec4 o;
-  uniform sampler2D uPeca; uniform float uAvulsos;
-  void main() { if (vI > uAvulsos && vG < 1.) discard; o = vec4(texture(uPeca, vUv / vec2(${PECA.w}., ${PECA.h}.), 1.).a * step(abs(vS), vH + .6) * step(.004, vG)); }`
+  uniform sampler2D uPeca;
+  void main() { o = vec4(texture(uPeca, vUv / vec2(${PECA.w}., ${PECA.h}.), 1.).a * step(abs(vS), vH + .6) * step(.004, vG)); }`
 
 const BORRA_F = /* glsl */ `#version 300 es
   precision highp float;
@@ -185,8 +183,8 @@ const BOJO_F = /* glsl */ `#version 300 es
     o = vec4(show(y.rgb) * al, al);
   }`
 
-/** Plaquinha: centro e giro medidos no decote, ao lado da alça. */
-const PLACA = { x: 498.5, y: 497, giro: -0.5227, w: 62, h: 12.9 }
+/** Plaquinha: centro e giro medidos na borda de cima do bojo, perto da quina direita. */
+const PLACA = { x: 732.7, y: 414.6, giro: -0.1502, w: 62, h: 12.9 }
 const PLACA_V = /* glsl */ `#version 300 es
   precision highp float;
   in vec2 a; ${COMUM}
@@ -460,7 +458,6 @@ export class Motor {
     gl.uniform1f(p.u('uHalo'), 0.6)
     for (const f of ativas) {
       gl.uniform1f(p.u('uN'), f.franja.n); gl.uniform1f(p.u('uCai'), f.cai)
-      gl.uniform1f(p.u('uAvulsos'), f.k === 'solta' ? f.franja.n - 10 : 1e4)
       bind(p, 'uPos', f.pos, 0); bind(p, 'uRest', f.rest, 1); bind(p, 'uPeca', f.img, 2)
       gl.bindVertexArray(f.sombra)
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, strip, f.franja.n)
@@ -506,8 +503,7 @@ export class Motor {
       const q = prog.cordao
       color(q, f.img)
       gl.uniform1f(q.u('uN'), f.franja.n); gl.uniform1f(q.u('uCai'), f.cai)
-      gl.uniform1f(q.u('uFim'), f.franja.n - (f.k === 'solta' ? 12 : 9))
-      gl.uniform1f(q.u('uAvulsos'), f.k === 'solta' ? f.franja.n - 10 : 1e4)
+      gl.uniform1f(q.u('uFim'), f.franja.n - (f.k === 'solta' ? 4 : 9))
       bind(q, 'uPos', f.pos, 0); bind(q, 'uRest', f.rest, 1)
       gl.bindVertexArray(f.fios)
       for (const [back, halo] of [[1, 1.2], [0, 7]]) {
